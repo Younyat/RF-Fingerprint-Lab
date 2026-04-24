@@ -79,6 +79,49 @@ class GetModelOverviewUseCase:
             "start_modes": sorted({str(row.get("mode", "")).strip() for row in history if row.get("mode")}),
         }
 
+    @staticmethod
+    def _snapshot_name(path_value: str | None) -> str | None:
+        if value := str(path_value or "").strip():
+            return Path(value).name
+        return None
+
+    def _retraining_summary(self, versions: list[dict], model_dir: Path) -> dict:
+        normalized_versions: list[dict] = []
+        for version in versions:
+            if not isinstance(version, dict):
+                continue
+            item = dict(version)
+            snapshot_dir = self._snapshot_name(item.get("snapshot_dir"))
+            item["snapshot_name"] = snapshot_dir
+            normalized_versions.append(item)
+
+        after_update = [v for v in normalized_versions if str(v.get("reason", "")).strip() == "after_update"]
+        before_update = [v for v in normalized_versions if str(v.get("reason", "")).strip() == "before_update"]
+
+        active_version = None
+        for candidate in reversed(after_update):
+            snapshot_name = str(candidate.get("snapshot_name", "")).strip()
+            if snapshot_name and (model_dir / "versions" / snapshot_name).exists():
+                active_version = candidate
+                break
+        if active_version is None and normalized_versions:
+            active_version = normalized_versions[-1]
+
+        # Initial training can create the first `after_update` snapshot without being a retrain.
+        completed_retrains = min(len(before_update), max(len(after_update) - 1, 0))
+        retrain_attempts = len(before_update)
+
+        return {
+            "has_retraining": retrain_attempts > 0,
+            "retrain_count": completed_retrains,
+            "retrain_attempts": retrain_attempts,
+            "post_update_snapshots": len(after_update),
+            "pre_update_snapshots": len(before_update),
+            "latest_snapshot": normalized_versions[-1] if normalized_versions else None,
+            "active_version": active_version,
+            "snapshots": normalized_versions,
+        }
+
     def execute(self, payload: dict | None = None) -> dict:
         payload = payload or {}
         model_dir = self._resolve_data_path(payload.get("model_dir"), self.model_output_dir)
@@ -106,9 +149,7 @@ class GetModelOverviewUseCase:
         if not isinstance(versions, list):
             versions = []
 
-        retrain_versions = [v for v in versions if str(v.get("reason", "")).strip() == "after_update"]
-        previous_versions = [v for v in versions if str(v.get("reason", "")).strip() == "before_update"]
-        latest_snapshot = versions[-1] if versions else None
+        retraining = self._retraining_summary(versions, model_dir)
 
         device_to_label = label_map.get("device_to_label", {}) if isinstance(label_map, dict) else {}
         profiles_count = len(profiles) if isinstance(profiles, dict) else 0
@@ -134,6 +175,7 @@ class GetModelOverviewUseCase:
                 "path": str(best_model_path),
                 "exists": best_model_path.exists(),
                 "size_bytes": self._safe_size(best_model_path),
+                "active_version": retraining["active_version"],
             },
             "artifacts": {
                 "best_model": {"path": str(best_model_path), "exists": best_model_path.exists(), "size_bytes": self._safe_size(best_model_path)},
@@ -151,18 +193,13 @@ class GetModelOverviewUseCase:
                 "labeled_devices": len(device_to_label) if isinstance(device_to_label, dict) else 0,
                 "latest_history": history[-20:] if isinstance(history, list) else [],
             },
-            "retraining": {
-                "has_retraining": len(retrain_versions) > 0,
-                "retrain_count": len(retrain_versions),
-                "pre_update_snapshots": len(previous_versions),
-                "latest_snapshot": latest_snapshot,
-                "snapshots": versions,
-            },
+            "retraining": retraining,
             "inventory": {
                 "registered_models": registered_models,
                 "registered_model_count": len(registered_models),
                 "snapshot_count": len(versions),
                 "has_multiple_models": len(versions) > 1 or len(registered_models) > 1,
+                "effective_model_count": max(len(versions), len(registered_models)),
             },
             "prediction_readiness": {
                 "has_model_file": best_model_path.exists(),

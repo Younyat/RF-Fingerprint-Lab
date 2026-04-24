@@ -48,6 +48,7 @@ export function ModelRegistryView() {
   const snapshots = Array.isArray(data.retraining?.snapshots) ? data.retraining.snapshots : [];
   const history = Array.isArray(data.training?.latest_history) ? data.training.latest_history : [];
   const artifactEntries = Object.entries(data.artifacts || {});
+  const activeVersion = data.current_model?.active_version || data.retraining?.active_version || null;
 
   return (
     <div className="grid">
@@ -78,6 +79,7 @@ export function ModelRegistryView() {
           <div className="model-detail-item"><strong>{t("models.label.path")}:</strong> <span className="small-path">{data.current_model?.path || "—"}</span></div>
           <div className="model-detail-item"><strong>{t("models.label.multipleModels")}:</strong> {boolLabel(!!data.inventory?.has_multiple_models, t("models.label.status.ok"), t("models.label.status.missing"))}</div>
           <div className="model-detail-item"><strong>{t("models.label.latestSnapshot")}:</strong> {data.retraining?.latest_snapshot?.version_id || "—"}</div>
+          <div className="model-detail-item"><strong>Versión activa:</strong> {activeVersion?.version_id || "-"}</div>
           <div className="model-detail-item"><strong>{t("models.label.trainingMode")}:</strong> {renderList(data.training?.start_modes)}</div>
         </div>
       </section>
@@ -113,8 +115,9 @@ export function ModelRegistryView() {
         <div className="model-detail-grid">
           <div className="model-detail-item"><strong>Retrained:</strong> {boolLabel(!!data.retraining?.has_retraining, t("models.label.status.ok"), t("models.label.status.missing"))}</div>
           <div className="model-detail-item"><strong>Retrain count:</strong> {data.retraining?.retrain_count ?? 0}</div>
+          <div className="model-detail-item"><strong>Retrain attempts:</strong> {data.retraining?.retrain_attempts ?? 0}</div>
           <div className="model-detail-item"><strong>Pre-update snapshots:</strong> {data.retraining?.pre_update_snapshots ?? 0}</div>
-          <div className="model-detail-item"><strong>Registered models:</strong> {data.inventory?.registered_model_count ?? 0}</div>
+          <div className="model-detail-item"><strong>Effective model lineage:</strong> {data.inventory?.effective_model_count ?? 0}</div>
         </div>
         <div className="validation-table-wrap">
           <table className="validation-table">

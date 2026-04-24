@@ -7,6 +7,7 @@ from app.presentation.api.routes.dataset_routes import router as dataset_router
 from app.presentation.api.routes.training_routes import router as training_router
 from app.presentation.api.routes.validation_routes import router as validation_router
 from app.presentation.api.routes.inference_routes import router as inference_router
+from app.presentation.api.routes.legacy_live_routes import router as legacy_live_router
 from app.presentation.api.routes.model_routes import router as model_router
 
 
@@ -28,6 +29,7 @@ def create_app() -> FastAPI:
     app.include_router(validation_router, prefix=prefix)
     app.include_router(inference_router, prefix=prefix)
     app.include_router(model_router, prefix=prefix)
+    app.include_router(legacy_live_router)
 
     @app.get("/health")
     def health() -> dict:
